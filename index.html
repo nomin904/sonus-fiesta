@@ -102,14 +102,19 @@ function showResults(items){var r=$("res");r.textContent="";
  items.slice(0,15).forEach(function(it){var b=document.createElement("button");b.type="button";b.textContent="Agregar";
   b.onclick=function(){add(it,b)};r.appendChild(item(it.title,it.artist,it.thumb,b))})}
 
+var lastS=0,qt=0;
 function search(q){var rid=Math.random().toString(36).slice(2,10);
- pend[rid]={t:"search",to:setTimeout(function(){if(pend[rid]){delete pend[rid];$("sb").disabled=false;say("El anfitrión no responde. Intenta de nuevo.")}},20000)};
+ Object.keys(pend).forEach(function(k){if(pend[k].t==="search"){clearTimeout(pend[k].to);delete pend[k]}});
+ /* vencida no se borra: si la respuesta llega tarde (el relé reintenta a los 30 s) se muestra igual */
+ pend[rid]={t:"search",to:setTimeout(function(){if(pend[rid]){$("sb").disabled=false;say("El anfitrión no responde. Intenta de nuevo.")}},20000)};
  $("sb").disabled=true;say("Buscando…");
- send({type:"search",rid:rid,q:q}).catch(function(){clearTimeout(pend[rid].to);delete pend[rid];$("sb").disabled=false;say("No se pudo enviar. Revisa tu conexión.")})}
+ /* el anfitrión ignora búsquedas del mismo invitado con menos de 3 s entre sí */
+ var w=Math.max(0,lastS+3500-Date.now());lastS=Date.now()+w;
+ setTimeout(function(){send({type:"search",rid:rid,q:q}).catch(function(e){if(!pend[rid])return;clearTimeout(pend[rid].to);delete pend[rid];$("sb").disabled=false;say(/429/.test(e&&e.message)?"Hay muchos pedidos: espera unos segundos.":"No se pudo enviar. Revisa tu conexión.")})},w)}
 
 function add(it,b){var rid=Math.random().toString(36).slice(2,10);b.disabled=true;b.textContent="Agregando…";
- pend[rid]={t:"add",b:b,to:setTimeout(function(){if(pend[rid]){delete pend[rid];b.disabled=false;b.textContent="Agregar";say("El anfitrión no responde.")}},20000)};
- send({type:"add",rid:rid,vid:it.vid,title:it.title,artist:it.artist,durMs:it.durMs,thumb:it.thumb}).catch(function(){clearTimeout(pend[rid].to);delete pend[rid];b.disabled=false;b.textContent="Agregar";say("No se pudo enviar.")})}
+ pend[rid]={t:"add",b:b,to:setTimeout(function(){if(pend[rid]){b.disabled=false;b.textContent="Agregar";say("El anfitrión no responde.")}},20000)};
+ send({type:"add",rid:rid,vid:it.vid,title:it.title,artist:it.artist,durMs:it.durMs,thumb:it.thumb}).catch(function(e){if(!pend[rid])return;clearTimeout(pend[rid].to);delete pend[rid];b.disabled=false;b.textContent="Agregar";say(/429/.test(e&&e.message)?"Hay muchos pedidos: espera unos segundos.":"No se pudo enviar.")})}
 
 function render(){var n=st.now;var box=$("now");box.textContent="";
  box.appendChild(item(n?n.title:"Nada por ahora",n?n.artist+(n.playing?"":" · en pausa"):"",n&&n.thumb));
@@ -125,14 +130,14 @@ function onMsg(m){
   a.b.disabled=!!m.ok;a.b.textContent=m.ok?"Agregada":"Agregar";say(m.msg||(m.ok?"Agregada a la fiesta.":"No se pudo agregar."))}
  else if(m.type==="state"){
   // El reloj del anfitrión puede diferir: la barra solo se interpola con el tiempo local de llegada.
-  st={now:m.now||null,next:m.next||[],at:Date.now()};render()}}
+  clearTimeout(qt);status("Conectado a la fiesta.");st={now:m.now||null,next:m.next||[],at:Date.now()};render()}}
 
-function finish(){over=true;if(es)es.close();clearTimeout(rt);$("main").hidden=true;$("nameF").hidden=true;$("over").hidden=false;status("Fiesta terminada.")}
+function finish(){over=true;clearTimeout(qt);if(es)es.close();clearTimeout(rt);$("main").hidden=true;$("nameF").hidden=true;$("over").hidden=false;status("Fiesta terminada.")}
 
 function connect(){if(over)return;if(es)es.close();
  var u=BASE+topic+"-h/sse"+(lastId?"?since="+encodeURIComponent(lastId):"?since=30s");
  es=new EventSource(u);
- es.onopen=function(){retry=0;status("Conectado a la fiesta.");hello()};
+ es.onopen=function(){retry=0;status("Conectado a la fiesta.");hello();clearTimeout(qt);qt=setTimeout(function(){if(!over)status("El anfitrión no está conectado ahora. Si la fiesta sigue, pídele que abra Sonus.",true)},25000)};
  es.addEventListener("message",function(ev){var e;try{e=JSON.parse(ev.data)}catch(x){return}
   if(e.id)lastId=e.id;if(typeof e.message!=="string")return;
   dec(e.message).then(onMsg,function(){/* mensaje ajeno o corrupto: se ignora */})});

@@ -23,10 +23,11 @@ button.sec{background:var(--blue);color:var(--tx)}
 <h1>Sonus · Escuchar juntos</h1>
 <div id="ok" class="card" hidden>
 <p>Te invitaron a escuchar música al mismo tiempo. Abre este enlace en la app <b>Sonus</b> para unirte.</p>
+<button id="open">Abrir en Sonus</button>
 <button id="share" class="sec" hidden>Compartir enlace</button>
 <button id="copy">Copiar enlace</button>
 <div id="m" role="status"></div>
-<p class="mut">Pega el enlace en un chat y tócalo desde el celular que tiene Sonus, o ábrelo con Sonus.</p>
+<p class="mut">Si no se abre, pega el enlace en un chat y tócalo desde el celular que tiene Sonus.</p>
 </div>
 <div id="bad" class="card" hidden>Enlace no válido. Pide que te lo compartan de nuevo.</div>
 <script>
@@ -37,6 +38,7 @@ var good=/^sonus-[0-9a-f]{32}$/.test(p.get("t")||"")&&/^[A-Za-z0-9_-]{43}$/.test
 $(good?"ok":"bad").hidden=false;
 if(!good)return;
 var url=location.href;
+$("open").onclick=function(){location.href="intent://"+location.host+location.pathname+"?t="+p.get("t")+"&k="+p.get("k")+"#Intent;scheme=https;package=app.sonora.player;S.browser_fallback_url="+encodeURIComponent(url)+";end"};
 function say(t){$("m").textContent=t}
 $("copy").onclick=function(){
  var f=function(){var i=document.createElement("input");i.value=url;document.body.appendChild(i);i.select();var r=false;try{r=document.execCommand("copy")}catch(e){}i.remove();say(r?"Enlace copiado.":"No se pudo copiar. Mantén presionado el enlace de la barra.")};
